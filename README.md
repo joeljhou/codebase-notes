@@ -17,8 +17,8 @@
 
 当前版本：`0.1.30`
 
-- [JetBrains 插件（ZIP）](https://github.com/joeljhou/codebase-notes/releases/download/v0.1.30/codebase-notes-jetbrains-0.1.30.zip)
-- [VS Code / TRAE 扩展（VSIX）](https://github.com/joeljhou/codebase-notes/releases/download/v0.1.30/codebase-notes-vscode-0.1.30.vsix)
+- [JetBrains 插件（ZIP）](https://github.com/joeljhou/codebase-notes/releases/download/v0.1.31/codebase-notes-jetbrains-0.1.31.zip)
+- [VS Code / TRAE 扩展（VSIX）](https://github.com/joeljhou/codebase-notes/releases/download/v0.1.31/codebase-notes-vscode-0.1.31.vsix)
 - [历史版本与更新说明](https://github.com/joeljhou/codebase-notes/releases)
 
 VS Code / TRAE：在扩展视图右上角菜单中选择 `Install from VSIX...`。
@@ -89,7 +89,7 @@ Project 视图直接在文件和目录后显示备注。
 }
 ```
 
-`/` 表示多级真实路径，`.` 仍是名称的一部分。各段独立进行下划线转义，例如 `_private/_text` 写为 `__private/__text`。新增中间备注或目录分支时拆开，删除后满足条件会重新合并；修改文字、样式以及重命名、移动时都重新维护结构。未备注的实际文件也会阻止合并，删除实体路径不会自动删除其失联备注。
+`/` 表示多级真实路径，`.` 仍是名称的一部分。各段独立进行下划线转义，例如 `_private/_text` 写为 `__private/__text`。新增中间备注或目录分支时拆开，删除后满足条件会重新合并；修改文字、样式以及重命名、移动时都重新维护结构。未备注的实际文件也会阻止合并。保存配置文件时，插件会清理已经不存在的文件和目录备注。
 
 在 `.codebase-notes.json` 的路径 key 上使用 Ctrl/Cmd＋点击，可以在 IDEA 项目树或 VS Code 资源管理器中定位；压缩 key 定位到末端目录，子项定位到对应的完整路径。IDEA 仅选中/展开目标，不打开源文件。配置有未保存编辑时，自动维护不会覆盖用户内容。
 

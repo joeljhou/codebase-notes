@@ -248,21 +248,28 @@ export class NotesWorkspaceManager implements vscode.Disposable {
       new vscode.RelativePattern(folder, "**/*"), false, true, false,
     );
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const normalize = (): void => {
+    const cancelNormalize = (): void => {
       if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
+    };
+    const normalize = (pruneMissing: boolean): void => {
+      if ((!pruneMissing && state.snapshot === undefined) || state.isConfigDocumentDirty()) return;
+      void this.repository.normalize(state.configPath, () => !state.isConfigDocumentDirty(), { pruneMissing }).then((result) => {
+        if (result !== undefined) state.accept(result);
+        if (result?.kind === "committed") this.notifyStateChanged();
+      });
+    };
+    const scheduleNormalize = (): void => {
+      cancelNormalize();
       timer = setTimeout(() => {
         timer = undefined;
-        if (state.snapshot === undefined || state.isConfigDocumentDirty()) return;
-        void this.repository.normalize(state.configPath, () => !state.isConfigDocumentDirty()).then((result) => {
-          if (result !== undefined) state.accept(result);
-          if (result?.kind === "committed") this.notifyStateChanged();
-        });
+        normalize(false);
       }, 150);
     };
     const topologyChanged = (uri: vscode.Uri): void => {
       if (state.snapshot === undefined) return;
       const changed = path.relative(folder.uri.fsPath, uri.fsPath).split(path.sep).join("/");
-      if (affectsNoteTopology(Object.keys(state.snapshot.config.notes), changed)) normalize();
+      if (affectsNoteTopology(Object.keys(state.snapshot.config.notes), changed)) scheduleNormalize();
     };
     const disposables = [
       watcher,
@@ -273,9 +280,13 @@ export class NotesWorkspaceManager implements vscode.Disposable {
       topologyWatcher.onDidCreate(topologyChanged),
       topologyWatcher.onDidDelete(topologyChanged),
       vscode.workspace.onDidSaveTextDocument((document) => {
-        if (path.resolve(document.uri.fsPath) === path.resolve(state.configPath)) normalize();
+        const uri = document.uri;
+        if (uri.scheme !== folder.uri.scheme || uri.authority !== folder.uri.authority ||
+            path.resolve(uri.fsPath) !== path.resolve(state.configPath)) return;
+        cancelNormalize();
+        normalize(true);
       }),
-      new vscode.Disposable(() => { if (timer !== undefined) clearTimeout(timer); }),
+      new vscode.Disposable(cancelNormalize),
     ];
     this.#entries.set(folder.uri.toString(), { state, disposables });
     return state;

@@ -2,9 +2,13 @@ package com.codebasenotes.core
 
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 
 class ConfigRepository(
     private val localizer: CoreLocalizer = DefaultCoreLocalizer,
@@ -76,10 +80,17 @@ class ConfigRepository(
         }
     }
 
-    fun move(base: ConfigSnapshot, oldPrefix: String, newPrefix: String): CommitResult {
-        val plan = Move.plan(base.document.notes, oldPrefix, newPrefix, localizer)
-        if (plan is MovePlan.Conflict) return CommitResult.Conflict(plan.paths)
-        val moved = Move.apply(base.document.notes, plan as MovePlan.Planned)
+    fun move(base: ConfigSnapshot, oldPrefix: String, newPrefix: String): CommitResult =
+        move(base, listOf(oldPrefix to newPrefix))
+
+    fun move(base: ConfigSnapshot, moves: List<Pair<String, String>>): CommitResult {
+        var moved = base.document.notes
+        for ((oldPrefix, newPrefix) in moves) {
+            when (val plan = Move.plan(moved, oldPrefix, newPrefix, localizer)) {
+                is MovePlan.Conflict -> return CommitResult.Conflict(plan.paths)
+                is MovePlan.Planned -> moved = Move.apply(moved, plan)
+            }
+        }
         val intent = linkedMapOf<String, JsonNode?>()
         val keys = (base.document.notes.fieldNames().asSequence().toSet() +
             moved.fieldNames().asSequence().toSet())
@@ -91,14 +102,49 @@ class ConfigRepository(
         return commit(base, intent)
     }
 
-    fun normalize(configPath: Path, canWrite: () -> Boolean = { true }): CommitResult? = try {
+    fun normalize(configPath: Path, canWrite: () -> Boolean = { true }): CommitResult? =
+        normalize(configPath, pruneMissing = false, canWrite = canWrite)
+
+    fun normalize(
+        configPath: Path,
+        pruneMissing: Boolean,
+        canWrite: () -> Boolean = { true },
+    ): CommitResult? = try {
         fileStore.withLock(configPath) {
             val current = load(configPath)
             if (current !is LoadResult.Loaded || !canWrite()) return@withLock null
-            write(configPath, current.snapshot.document, current.snapshot, canWrite)
+            val document = current.snapshot.document
+            val normalized = if (pruneMissing) {
+                val root = configPath.toAbsolutePath().parent
+                val missing = document.notes.fieldNames().asSequence()
+                    .filter { it != "." && isMissing(root, it) }
+                    .toList()
+                document.copy(notes = document.notes.deepCopy().remove(missing))
+            } else {
+                document
+            }
+            write(configPath, normalized, current.snapshot, canWrite)
         }
     } catch (error: Throwable) {
         CommitResult.Failed(error.message ?: localizer.message("config.write.failed"))
+    }
+
+    private fun isMissing(root: Path, key: String): Boolean {
+        val target = try {
+            root.resolve(key)
+        } catch (_: InvalidPathException) {
+            return false
+        }
+        if (!target.startsWith(root)) return false
+        return try {
+            Files.readAttributes(target, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+            false
+        } catch (_: NoSuchFileException) {
+            true
+        } catch (_: IOException) {
+            // A path below a regular file cannot exist. Other I/O errors leave the note intact.
+            generateSequence(target.parent) { it.parent }.takeWhile { it != root }.any(Files::isRegularFile)
+        }
     }
 
     private fun write(

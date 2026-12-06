@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { readCompactDirectories } from "./directory-topology.js";
@@ -221,12 +221,30 @@ export class ConfigRepository {
     return this.commit(base, intent);
   }
 
-  async normalize(configPath: string, canWrite: () => boolean = () => true): Promise<OperationResult | undefined> {
+  async normalize(
+    configPath: string,
+    canWrite: () => boolean = () => true,
+    { pruneMissing = false }: { pruneMissing?: boolean } = {},
+  ): Promise<OperationResult | undefined> {
     try {
       return await this.fileStore.withLock(configPath, async () => {
         const disk = await this.load(configPath);
         if (disk.kind !== "loaded" || !canWrite()) return undefined;
-        return this.#write(configPath, disk.snapshot.config, disk.snapshot, canWrite);
+        let config = disk.snapshot.config;
+        if (pruneMissing) {
+          const root = path.dirname(configPath);
+          const notes = { ...config.notes };
+          for (const key of Object.keys(notes)) {
+            if (key === ".") continue;
+            try {
+              await lstat(path.join(root, key));
+            } catch (error) {
+              if (isErrorCode(error, "ENOENT") || isErrorCode(error, "ENOTDIR")) delete notes[key];
+            }
+          }
+          config = { ...config, notes };
+        }
+        return this.#write(configPath, config, disk.snapshot, canWrite);
       });
     } catch (error) {
       return this.#failure(error);

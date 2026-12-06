@@ -113,10 +113,17 @@ class CompactionTest {
         assertContentEquals(original, Files.readAllBytes(configPath))
         val normalized = assertIs<CommitResult.Committed>(repository.normalize(configPath)).snapshot
         assertEquals(base.document.notes, normalized.document.notes)
+
+        Files.writeString(root.resolve("src"), "目录已被同名文件替换")
+        val withRootNote = snapshot(repository.setNote(normalized, ".", note("项目备注")))
+        val pruned = assertIs<CommitResult.Committed>(repository.normalize(configPath, pruneMissing = true)).snapshot
+        assertEquals(setOf("."), pruned.document.notes.fieldNames().asSequence().toSet())
+        assertEquals(withRootNote.document.notes.get("."), pruned.document.notes.get("."))
         for (version in listOf(1, 2, 4)) {
             val text = """{"version":$version,"notes":"unsupported"}"""
             Files.writeString(configPath, text)
             assertNull(repository.normalize(configPath))
+            assertNull(repository.normalize(configPath, pruneMissing = true))
             val result = repository.create(configPath)
             assertTrue(result is CommitResult.Failed || result is CommitResult.Readonly)
             assertEquals(text, Files.readString(configPath))

@@ -354,10 +354,38 @@ describe("Codebase Notes Extension Host", () => {
       vscode.Uri.file(state.configPath),
     );
     const editor = await vscode.window.showTextDocument(document);
-    await editor.edit((builder) => {
+    await waitUntil(async () => document.getText() === await readFile(state.configPath, "utf8"),
+      "编辑前应加载上一用例写入的配置");
+    assert.equal(await editor.edit((builder) => {
       builder.insert(new vscode.Position(0, 0), " ");
-    });
+    }), true);
     assert.equal(state.isConfigDocumentDirty(), true);
     await vscode.commands.executeCommand("workbench.action.files.revert");
+  });
+
+  it("保存配置后删除失联路径并保留有效备注和元数据", async () => {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(state.configPath));
+    const editor = await vscode.window.showTextDocument(document);
+    const existing = { _text: "现有文件", _meta: { style: "core", future: { kept: true } } };
+    const notes = {
+      _text: "项目备注",
+      "README.md": { ...existing, "Old.ts": "文件下的失联备注" },
+      "removed/deep": { "Old.ts": "失联备注" },
+    };
+    const config = { version: 3, notes, custom: { enabled: true } };
+    await editor.edit((builder) => builder.replace(
+      new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)),
+      JSON.stringify(config),
+    ));
+    assert.equal(await document.save(), true);
+    await waitUntil(async () => {
+      const saved = JSON.parse(await readFile(state.configPath, "utf8"));
+      const readme = saved.notes["README.md"];
+      return readme?._text === existing._text && !readme["Old.ts"] && !saved.notes["removed/deep"];
+    }, "保存后应裁掉空分支");
+    assert.deepEqual(JSON.parse(await readFile(state.configPath, "utf8")), {
+      ...config,
+      notes: { _text: "项目备注", "README.md": existing },
+    });
   });
 });

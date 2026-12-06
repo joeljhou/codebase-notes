@@ -85,6 +85,7 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <projectService serviceImplementation="com.codebasenotes.jetbrains.CodebaseNotesProjectService"/>
+        <postStartupActivity implementation="com.codebasenotes.jetbrains.CodebaseNotesStartupActivity"/>
         <projectViewNodeDecorator implementation="com.codebasenotes.jetbrains.ProjectViewNoteDecorator"/>
         <notificationGroup id="Codebase Notes" displayType="BALLOON"/>
     </extensions>
