@@ -15,7 +15,7 @@
 
 ## 下载与安装
 
-当前版本：`0.1.30`
+当前版本：`0.1.31`
 
 - [JetBrains 插件（ZIP）](https://github.com/joeljhou/codebase-notes/releases/download/v0.1.31/codebase-notes-jetbrains-0.1.31.zip)
 - [VS Code / TRAE 扩展（VSIX）](https://github.com/joeljhou/codebase-notes/releases/download/v0.1.31/codebase-notes-vscode-0.1.31.vsix)
